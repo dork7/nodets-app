@@ -157,4 +157,3 @@ app.use(openAPIRouter);
 app.use(errorHandler());
 
 export { app, logger };
-export default app;
