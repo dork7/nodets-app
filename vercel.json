@@ -1,15 +1,9 @@
 {
   "version": 2,
-  "builds": [
-    {
-      "src": "./src/index.ts",
-      "use": "@vercel/node"
+  "framework": "express",
+  "functions": {
+    "src/server.ts": {
+      "includeFiles": "src/public/**"
     }
-  ],
-  "routes": [
-    {
-      "src": "/(.*)",
-      "dest": "/src/servers.ts"
-    }
-  ]
+  }
 }

@@ -13,6 +13,10 @@ export const env = cleanEnv(process.env, {
  CORS_ORIGIN: str({ devDefault: testOnly('http://localhost:2020') }),
  API_VERSION: str(),
  CLIENT_ID: str(),
+ GITHUB_APP_CLIENT_ID: str({ default: '', desc: 'GitHub App OAuth client ID for the owner dashboard' }),
+ GITHUB_APP_CLIENT_SECRET: str({ default: '', desc: 'GitHub App OAuth client secret; server only' }),
+ OWNER_SESSION_SECRET: str({ default: '', desc: 'At least 32 random bytes for encrypted owner sessions' }),
+ OWNER_DASHBOARD_ORIGIN: str({ default: '', desc: 'Exact public origin of the owner dashboard' }),
 
  // Rate limiting
  COMMON_RATE_LIMIT_MAX_REQUESTS: num({ devDefault: testOnly(1000) }),
@@ -54,8 +58,8 @@ export const env = cleanEnv(process.env, {
 
  // Vision (image analysis)
  VISION_BASE_URL: url({
-   default: 'https://openrouter.ai/api/v1',
-   desc: 'Base URL for the image analysis (vision) OpenAI-compatible provider',
+  default: 'https://openrouter.ai/api/v1',
+  desc: 'Base URL for the image analysis (vision) OpenAI-compatible provider',
  }),
  VISION_API_KEY: str({ default: '', desc: 'API key for the vision provider (falls back to OPENAI_API_KEY)' }),
 
@@ -74,7 +78,10 @@ export const env = cleanEnv(process.env, {
  // OpenRouter
  OPENROUTER_BASE_URL: url({ default: 'https://openrouter.ai/api/v1', desc: 'Base URL for the OpenRouter API' }),
  OPENROUTER_API_KEY: str({ default: '', desc: 'API key for the OpenRouter API' }),
- OPENROUTER_CHAT_MODEL: str({ default: 'google/gemma-4-26b-a4b-it:free', desc: 'Default chat/completions model for OpenRouter' }),
+ OPENROUTER_CHAT_MODEL: str({
+  default: 'google/gemma-4-26b-a4b-it:free',
+  desc: 'Default chat/completions model for OpenRouter',
+ }),
  OPENROUTER_VISION_MODEL: str({ default: 'google/gemma-4-26b-a4b-it:free', desc: 'Image analysis model' }),
  OPENROUTER_EMBED_MODEL: str({ default: 'text-embedding-3-small', desc: 'Embedding model for OpenRouter' }),
 
