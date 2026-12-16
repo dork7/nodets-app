@@ -1,6 +1,7 @@
 import { NextFunction, Response } from 'express';
 
 import { TKafka } from '@/api/kafka/kafkaModel';
+import { redactHeaders } from '@/common/utils/logRedaction';
 import { sendKafkaMessage } from '@/services/kafkaService';
 
 import { RequestProps } from '../interfaces/common';
@@ -14,13 +15,13 @@ export const reqLoggerKafka = (req: RequestProps, res: Response, next: NextFunct
     config: { topic: 'logging', key: 'logKey' },
     data: {
      nativeResponse: body,
-     nativeHeader: req.headers,
+     nativeHeader: redactHeaders(req.headers),
      nativeRequestURL: req.originalUrl,
      apiURL: `${req.hostname}${req.originalUrl}`,
      nativeRequestBody: req.body,
      nativeRequestQuery: req.query,
      nativeRequestParams: req.params,
-     nativeResponseHeaders: res.getHeaders(),
+     nativeResponseHeaders: redactHeaders(res.getHeaders()),
      'X-Request-Id': req.headers['X-Request-Id'],
      requestId: req.headers['X-Request-Id'],
     },
