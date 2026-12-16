@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import { createApiResponse } from '@/api-docs/openAPIResponseBuilders';
 import { ResponseStatus, ServiceResponse } from '@/common/models/serviceResponse';
+import { sendStoredFile } from '@/common/utils/fileResponse';
 import { handleServiceResponse } from '@/common/utils/httpHandlers';
 import { logger } from '@/server';
 
@@ -138,8 +139,7 @@ export const localStorageRouter: Router = (() => {
     return;
    }
 
-   res.setHeader('Content-Type', file.reference.mimetype || 'application/octet-stream');
-   file.stream.pipe(res);
+   sendStoredFile(res, file.stream, file.reference);
   } catch (error) {
    logger.error(`Error getting file: ${(error as Error).message}`);
    res.status(500).json({ error: 'Failed to get file' });
