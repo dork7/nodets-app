@@ -1,144 +1,31 @@
-import { ChildProcess, execFileSync, spawn } from 'child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs';
-import http, { createServer, Server } from 'http';
-import https from 'https';
-import { AddressInfo } from 'net';
-import os from 'os';
-import path from 'path';
-import { Browser, BrowserContext, chromium, Page } from 'playwright-core';
+import { BrowserContext, Page } from 'playwright-core';
+
+import { BrowserStack, startBrowserStack } from '@/common/__tests__/browser/harness';
 
 import { MockGitHub } from './mockGitHub';
 
 // Sign-in has to be driven by a browser: whether the session cookie survives the
 // trip through github.com is decided by the browser's SameSite rules.
-const ORIGIN = 'https://dashboard.example';
-const ENTRY = path.resolve('dist/index.js');
-
+let stack: BrowserStack;
 let github: MockGitHub;
-let app: ChildProcess;
-let browser: Browser;
 let context: BrowserContext;
 let page: Page;
-let logs = '';
-const servers: Server[] = [];
-const temp = mkdtempSync(path.join(os.tmpdir(), 'owner-browser-'));
-
-const listen = async (server: Server): Promise<number> => {
- servers.push(server);
- await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
- return (server.address() as AddressInfo).port;
-};
-const freePort = async (): Promise<number> => {
- const server = createServer();
- await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
- const { port } = server.address() as AddressInfo;
- await new Promise((resolve) => server.close(resolve));
- return port;
-};
 
 beforeAll(async () => {
- if (!existsSync(ENTRY)) throw new Error('Build first: npm run build');
- const [key, cert] = ['key.pem', 'cert.pem'].map((name) => path.join(temp, name));
- execFileSync(
-  'openssl',
-  ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=test', '-keyout', key, '-out', cert],
-  { stdio: 'ignore' }
- );
- const tls = { key: readFileSync(key), cert: readFileSync(cert) };
-
- const onGitHub: http.RequestListener = (req, res) => github.handler(req, res);
- const apiPort = await listen(createServer(onGitHub));
- const githubPort = await listen(https.createServer(tls, onGitHub));
- const appPort = await freePort();
- const dashboardPort = await listen(
-  https.createServer(tls, (req, res) => {
-   const upstream = http.request(
-    { host: '127.0.0.1', port: appPort, path: req.url, method: req.method, headers: req.headers },
-    (reply) => {
-     res.writeHead(reply.statusCode!, reply.headers);
-     reply.pipe(res);
-    }
-   );
-   upstream.on('error', () => res.writeHead(502).end());
-   req.pipe(upstream);
-  })
- );
-
- app = spawn(process.execPath, ['--require', path.join(__dirname, 'preload.cjs'), ENTRY], {
-  cwd: temp,
-  env: {
-   PATH: process.env.PATH,
-   NODE_ENV: 'production',
-   ENV: 'production',
-   HOST: '127.0.0.1',
-   PORT: String(appPort),
-   BASE_URL: ORIGIN,
-   CORS_ORIGIN: ORIGIN,
-   API_VERSION: 'v1',
-   CLIENT_ID: 'fake',
-   PRODUCTS_API: 'http://127.0.0.1:1',
-   COMMON_RATE_LIMIT_MAX_REQUESTS: '1000',
-   COMMON_RATE_LIMIT_WINDOW_MS: '1000',
-   MONGO_URI: 'mongodb://127.0.0.1:1/fake',
-   MONGO_URI_LOCAL: 'mongodb://127.0.0.1:1/fake',
-   MONGO_URI_TESTS: 'mongodb://127.0.0.1:1/fake',
-   MONGO_URI_TESTS_LOCAL: 'mongodb://127.0.0.1:1/fake',
-   REDIS_HOST: '127.0.0.1',
-   REDIS_PORT: '1',
-   KAFKA_BROKER: '127.0.0.1:1',
-   SLACK_TOKEN: 'fake',
-   SLACK_CHANNEL: 'fake',
-   OPENAI_API_KEY: 'fake',
-   MINIO_ENDPOINT: '127.0.0.1',
-   MINIO_PORT: '1',
-   MINIO_ACCESS_KEY: 'fake',
-   MINIO_SECRET_KEY: 'fake',
-   GITHUB_APP_CLIENT_ID: 'fake-client-id',
-   GITHUB_APP_CLIENT_SECRET: 'fake-client-secret',
-   OWNER_SESSION_SECRET: 'fake-session-secret-'.repeat(3),
-   OWNER_DASHBOARD_ORIGIN: ORIGIN,
-   MOCK_GITHUB_URL: `http://127.0.0.1:${apiPort}`,
-  },
- });
- app.stdout!.on('data', (data) => (logs += data));
- app.stderr!.on('data', (data) => (logs += data));
-
- const deadline = Date.now() + 170_000;
- for (;;) {
-  const up = await fetch(`http://127.0.0.1:${appPort}/v1/health-check`).then(
-   (response) => response.ok,
-   () => false
-  );
-  if (up) break;
-  if (app.exitCode !== null || Date.now() > deadline) throw new Error(`The app did not start:\n${logs}`);
-  await new Promise((resolve) => setTimeout(resolve, 200));
- }
-
- browser = await chromium.launch({
-  // Use an installed browser with CHROME_PATH, or run `npx playwright-core install chromium`.
-  executablePath: process.env.CHROME_PATH || undefined,
-  args: [
-   `--host-resolver-rules=MAP github.com 127.0.0.1:${githubPort},MAP dashboard.example 127.0.0.1:${dashboardPort}`,
-  ],
- });
+ stack = await startBrowserStack((req, res) => github.handler(req, res));
 });
-
-afterAll(async () => {
- await browser?.close();
- app?.kill('SIGKILL');
- servers.forEach((server) => server.close());
- rmSync(temp, { recursive: true, force: true });
-});
+afterAll(() => stack?.stop());
 
 beforeEach(async () => {
  github = new MockGitHub();
- logs = '';
- context = await browser.newContext({ ignoreHTTPSErrors: true });
+ stack.clearLogs();
+ context = await stack.browser.newContext({ ignoreHTTPSErrors: true });
  page = await context.newPage();
  page.setDefaultTimeout(15_000);
 });
 afterEach(() => context.close());
 
+const { ORIGIN } = BrowserStack;
 const signIn = async () => {
  const callbacks: string[] = [];
  page.on('request', (request) => {
@@ -196,13 +83,13 @@ describe('owner sign-in in a browser', () => {
   await page.click('#logout');
   await page.getByText('You are signed out').waitFor();
 
-  expect(logs).toContain('/owner/callback');
-  expect(logs).toContain('/owner/api/logout');
+  expect(stack.logs()).toContain('/owner/callback');
+  expect(stack.logs()).toContain('/owner/api/logout');
   const query = new URL(callbacks[0]).searchParams;
   const secrets = [value, csrf, query.get('code')!, query.get('state')!, ...github.issued, 'fake-client-secret'];
   for (const secret of secrets) {
    expect(secret.length).toBeGreaterThan(10);
-   expect(logs.includes(secret), secret).toBe(false);
+   expect(stack.logs().includes(secret), secret).toBe(false);
   }
  });
 });

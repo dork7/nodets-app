@@ -2777,7 +2777,7 @@
      <div class="history-sheet-body" id="history-sheet-body"></div>
     </div>
    </div>
-  <script nonce="abc123">
+  <script nonce="<%= nonce %>">
    // ===== Configuration =====
    // Derived from the page's own origin so this works both on localhost and
    // when hosted remotely (e.g. Render) — hardcoded localhost:2020 URLs only
@@ -2974,7 +2974,11 @@ const state = {
       }
 
       const cell = (tag, content, index) =>
-       `<${tag}${aligns[index] ? ` style="text-align:${aligns[index]}"` : ''}>${content}</${tag}>`;
+       `<${tag}${aligns[index] ? ` style="text-align:${aligns[index]}"` : ''}>${content.replace(
+        // Models use <br> for line breaks inside cells, where a newline would end the row.
+        /&lt;br\s*\/?&gt;/gi,
+        '<br>'
+       )}</${tag}>`;
 
       const rows = [];
       i += 2;
@@ -2997,15 +3001,25 @@ const state = {
      return output.join('\n');
     },
 
+    escapeHtml(text) {
+     const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+     return String(text ?? '').replace(/[&<>"']/g, (char) => entities[char]);
+    },
+
+    // Escapes first, so the only markup in the result is what the steps below add.
     parseMarkdown(text) {
-     return this.renderTables(text)
+     return this.renderTables(this.escapeHtml(text))
       .replace(/(\*\*|__)(?=\S)(.*?\S)\1/g, '<strong>$2</strong>')
       .replace(/\*(?=\S)([^*\n]*?\S)\*/g, '<em>$1</em>')
       // `_` only counts outside words, so snake_case identifiers stay intact
       .replace(/(^|[^\w])_(?=\S)([^_\n]*?\S)_(?!\w)/g, '$1<em>$2</em>')
       .replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>')
       .replace(/`([^`]+)`/g, '<code>$1</code>')
-      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>')
+      // Web and mail links only. The address cannot contain markup added by an earlier step.
+      .replace(
+       /\[([^\]]+)\]\(((?:https?:\/\/|mailto:|\/(?!\/))[^)\s<>"]*)\)/gi,
+       '<a href="$2" target="_blank" rel="noopener">$1</a>'
+      )
       .replace(/\n/g, '<br>');
     },
 
@@ -3174,10 +3188,10 @@ const state = {
       const displayText = isLoading
        ? `<span class="thinking-spinner" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="loading-blink">${utils.parseMarkdown(message)}</span>`
        : utils.parseMarkdown(message);
-      contentDiv.innerHTML = `<strong>${sender}:</strong> ${displayText}`;
+      contentDiv.innerHTML = `<strong>${utils.escapeHtml(sender)}:</strong> ${displayText}`;
       div.appendChild(contentDiv);
      } else {
-      div.innerHTML = `<strong>${sender}:</strong> ${utils.parseMarkdown(message)}`;
+      div.innerHTML = `<strong>${utils.escapeHtml(sender)}:</strong> ${utils.parseMarkdown(message)}`;
      }
 
      div.appendChild(this.createCopyButton());
@@ -3193,7 +3207,7 @@ const state = {
      div.dataset.copyText = image.url;
 
      const label = document.createElement('div');
-     label.innerHTML = `<strong>${sender}:</strong>`;
+     label.innerHTML = `<strong>${utils.escapeHtml(sender)}:</strong>`;
      div.appendChild(label);
 
      const img = document.createElement('img');
@@ -3222,11 +3236,11 @@ const state = {
       if (type === 'ai') {
        const contentDiv = lastMsg.querySelector('.message-content');
        if (contentDiv) {
-        contentDiv.innerHTML = `<strong>${sender}:</strong> ${utils.parseMarkdown(message)}`;
+        contentDiv.innerHTML = `<strong>${utils.escapeHtml(sender)}:</strong> ${utils.parseMarkdown(message)}`;
        } else {
         const newContentDiv = document.createElement('div');
         newContentDiv.className = 'message-content';
-        newContentDiv.innerHTML = `<strong>${sender}:</strong> ${utils.parseMarkdown(message)}`;
+        newContentDiv.innerHTML = `<strong>${utils.escapeHtml(sender)}:</strong> ${utils.parseMarkdown(message)}`;
         // Remove old content (keeping the copy button) and add the new structure
         Array.from(lastMsg.childNodes).forEach((node) => {
          if (!node.classList || !node.classList.contains('copy-message-btn')) {
@@ -3236,7 +3250,7 @@ const state = {
         lastMsg.appendChild(newContentDiv);
        }
       } else {
-       lastMsg.innerHTML = `<strong>${sender}:</strong> ${utils.parseMarkdown(message)}`;
+       lastMsg.innerHTML = `<strong>${utils.escapeHtml(sender)}:</strong> ${utils.parseMarkdown(message)}`;
        lastMsg.appendChild(this.createCopyButton());
       }
       utils.scrollToBottom();
@@ -3325,9 +3339,9 @@ const state = {
      const usageSection = messageElement?.querySelector('.token-usage-section');
      if (!usageSection) return;
 
-     const promptTokens = tokenUsage?.prompt_tokens || 0;
-     const completionTokens = tokenUsage?.completion_tokens || 0;
-     const totalTokens = tokenUsage?.total_tokens || 0;
+     const promptTokens = Number(tokenUsage?.prompt_tokens) || 0;
+     const completionTokens = Number(tokenUsage?.completion_tokens) || 0;
+     const totalTokens = Number(tokenUsage?.total_tokens) || 0;
 
       // Always show token usage section for AI messages
       usageSection.innerHTML = `
@@ -3686,7 +3700,7 @@ const state = {
                      <div class="model-row${isLoaded ? ' loaded' : ''}">
                          <div class="model-row-top">
                              <label class="model-default-toggle" title="Set as default model">
-                                 <input type="checkbox" class="model-default-check" data-model="${model.value}" ${
+                                 <input type="checkbox" class="model-default-check" data-model="${utils.escapeHtml(model.value)}" ${
                                    model.value === defaultModelValue ? 'checked' : ''
                                  } />
 <span class="model-default-box"></span>
@@ -3694,18 +3708,18 @@ const state = {
                              <button
                                  type="button"
                                  class="model-btn"
-                                 data-model="${model.value}"
+                                 data-model="${utils.escapeHtml(model.value)}"
                                  aria-pressed="${isSelected ? 'true' : 'false'}"
                              >
-                                 ${model.label}
+                                 ${utils.escapeHtml(model.label)}
                              </button>
                          </div>
                          <button
                              type="button"
                              class="model-unload-btn"
-                             data-model="${model.value}"
+                             data-model="${utils.escapeHtml(model.value)}"
                              title="Unload from RAM"
-                             aria-label="Unload ${model.value}"
+                             aria-label="Unload ${utils.escapeHtml(model.value)}"
                              ${isLoaded ? '' : 'disabled'}
                          >Unload</button>
                      </div>
@@ -3854,7 +3868,7 @@ const state = {
       }
 
       elements.providerSelector.innerHTML = providers
-       .map((p) => `<option value="${p.name}">${p.name}</option>`)
+       .map((p) => `<option value="${utils.escapeHtml(p.name)}">${utils.escapeHtml(p.name)}</option>`)
        .join('');
 
       const persisted = providers.find((p) => p.name === state.selectedProvider);
@@ -4184,7 +4198,7 @@ const ragToggle = {
         <span class="code-preview-lines">${lines.length} line${lines.length === 1 ? '' : 's'}</span>
         <button type="button" class="code-preview-remove" aria-label="Remove pasted code" title="Remove">×</button>
        </div>
-       <div class="code-preview-body"><pre>${this.escapeHtml(shown.join('\n'))}${truncated ? '\n…' : ''}</pre></div>
+       <div class="code-preview-body"><pre>${utils.escapeHtml(shown.join('\n'))}${truncated ? '\n…' : ''}</pre></div>
       `;
       card.querySelector('.code-preview-remove').addEventListener('click', () => {
        this.removeAt(index);
@@ -4193,10 +4207,6 @@ const ragToggle = {
       elements.codePreview.appendChild(card);
      });
      elements.codePreview.hidden = false;
-    },
-
-    escapeHtml(s) {
-     return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     },
    };
 

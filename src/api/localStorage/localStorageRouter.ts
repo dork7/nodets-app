@@ -59,7 +59,7 @@ export const localStorageRouter: Router = (() => {
     res
    );
   }
-  const folder = req.body.folder as string | undefined;
+  const folder: unknown = req.body.folder;
   const type = req.body.type as string | undefined;
   const metadata = parseMetadata(req.body.metadata);
   const serviceResponse = await localStorageService.uploadFile(req.file, folder, type, metadata);
@@ -94,7 +94,7 @@ export const localStorageRouter: Router = (() => {
     res
    );
   }
-  const folder = req.body.folder as string | undefined;
+  const folder: unknown = req.body.folder;
   const type = req.body.type as string | undefined;
   const metadata = parseMetadata(req.body.metadata);
   const serviceResponse = await localStorageService.uploadMultipleFiles(
@@ -154,7 +154,7 @@ export const localStorageRouter: Router = (() => {
  });
 
  router.delete('/all', async (req: Request, res: Response) => {
-  const folder = req.query.folder as string | undefined;
+  const folder: unknown = req.query.folder;
   const serviceResponse = await localStorageService.deleteAllFiles(folder);
   handleServiceResponse(serviceResponse, res);
  });

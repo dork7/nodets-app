@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AI Monitor</title>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script nonce="<%= nonce %>" src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4" crossorigin="anonymous"></script>
     <style>
         /*
          * Matte dark tokens shared across all portals (chatAI, nutrition,
@@ -303,7 +303,7 @@
         </section>
     </div>
 
-    <script>
+    <script nonce="<%= nonce %>">
         const LOGS_ENDPOINT = '/v1/monitor/logs';
         const MODELS_ENDPOINT = '/v1/monitor/models';
         const STATS_ENDPOINT = '/v1/monitor/stats';

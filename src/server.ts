@@ -19,6 +19,7 @@ import { proxyHandler } from './common/middleware/proxy';
 import { reqLoggerKafka } from './common/middleware/reqLoggerKafka';
 import { readFileData } from './common/utils/fileUtils';
 import { getLocalAILLMs } from './common/utils/getLocalAILLMs';
+import { renderPage } from './common/utils/renderPage';
 import { sendSlackNotification } from './common/utils/slack';
 import { cacheConfig, cacheConfigHandler } from './config/cacheConfig';
 import connectMongoDB from './config/mongoose';
@@ -120,22 +121,16 @@ app.get('/dashboard', async function (req, res) {
 });
 
 app.get('/chatAI', async function (req, res) {
- res.setHeader('Content-Security-Policy', "script-src 'self' 'nonce-abc123'");
- res.render(path.join(__dirname, 'public', 'chatAI.ejs'));
+ renderPage(res, 'chatAI.ejs', ["frame-ancestors 'self'"]);
 });
 
 app.get('/goals', async function (req, res) {
- res.setHeader(
-  'Content-Security-Policy',
-  [
-   "default-src 'self'",
-   "script-src 'self' 'unsafe-inline'",
-   "style-src 'self' 'unsafe-inline'",
-   "img-src 'self' https: data:",
-   "connect-src 'self'",
-  ].join('; ')
- );
- res.render(path.join(__dirname, 'public', 'goals.ejs'));
+ renderPage(res, 'goals.ejs', [
+  "default-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' https: data:",
+  "connect-src 'self'",
+ ]);
 });
 
 app.get('/chatModels', async function (req, res) {

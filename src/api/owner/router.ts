@@ -3,6 +3,7 @@ import express, { Request, Response } from 'express';
 import { z } from 'zod';
 
 import { env } from '@/common/utils/envConfig';
+import { renderPage } from '@/common/utils/renderPage';
 import { logger } from '@/server';
 
 import {
@@ -130,12 +131,14 @@ ownerRouter.get('/', (req, res) => {
   res.redirect('/owner/login');
   return;
  }
- const nonce = randomBytes(18).toString('base64url');
- res.setHeader(
-  'Content-Security-Policy',
-  `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`
- );
- res.render('owner.ejs', { nonce });
+ renderPage(res, 'owner.ejs', [
+  "default-src 'none'",
+  "style-src 'self' 'unsafe-inline'",
+  "connect-src 'self'",
+  "img-src 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+ ]);
 });
 
 ownerRouter.use('/api', requireOwner);

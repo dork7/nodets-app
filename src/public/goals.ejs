@@ -201,7 +201,7 @@
         <section id="goals-container" class="section-gap"></section>
     </div>
 
-    <script>
+    <script nonce="<%= nonce %>">
         const API = '/v1/goals';
         const expanded = new Set();
         const courseCandidates = {}; // `${goalId}:${topicIndex}` -> Course[]
@@ -212,6 +212,11 @@
         const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => (
             { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
         ));
+
+        // Course links are saved by callers, so only web addresses become links.
+        const courseLink = (course) => (/^https?:\/\//i.test(course.url)
+            ? `<a href="${esc(course.url)}" target="_blank" rel="noopener">${esc(course.title)}</a>`
+            : esc(course.title));
 
         const icon = {
             chevron: (open) => `<svg class="icon icon-chevron${open ? ' is-open' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>`,
@@ -377,7 +382,7 @@
                             <div class="topic-name"${topic.completed ? ' style="text-decoration: line-through; opacity: 0.7;"' : ''}>${esc(topic.name)}${topic.completed ? ` <span class="badge badge-success">${icon.check()}Done</span>` : ''}</div>
                             ${topic.description ? `<div class="topic-desc">${esc(topic.description)}</div>` : ''}
                             ${topic.course
-                                ? `<div class="topic-course"><a href="${esc(topic.course.url)}" target="_blank" rel="noopener">${esc(topic.course.title)}</a>${topic.course.channelTitle ? ` &middot; ${esc(topic.course.channelTitle)}` : ''}</div>`
+                                ? `<div class="topic-course">${courseLink(topic.course)}${topic.course.channelTitle ? ` &middot; ${esc(topic.course.channelTitle)}` : ''}</div>`
                                 : '<div class="topic-course cell-muted">No course chosen yet</div>'}
                         </div>
                         <button class="btn-sm btn-danger" data-action="remove-topic" data-goal="${esc(goal.id)}" data-index="${index}">Remove</button>
@@ -389,7 +394,7 @@
                         </label>
                         <button class="btn-sm" data-action="find-courses" data-goal="${esc(goal.id)}" data-index="${index}">Find YouTube videos</button>
                         <label style="margin:0;font-weight:400;">Estimated hours:</label>
-                        <input type="number" step="0.25" min="0" class="estimate-input" data-goal="${esc(goal.id)}" data-index="${index}" value="${topic.estimatedHours ?? ''}" placeholder="0" />
+                        <input type="number" step="0.25" min="0" class="estimate-input" data-goal="${esc(goal.id)}" data-index="${index}" value="${esc(topic.estimatedHours)}" placeholder="0" />
                         <button class="btn-sm" data-action="save-estimate" data-goal="${esc(goal.id)}" data-index="${index}">Save</button>
                     </div>
                     ${candidates ? renderCourseCandidates(goal, index, candidates) : ''}
@@ -413,7 +418,7 @@
                     ${candidates.map((c, ci) => `
                         <div class="course-candidate">
                             <div class="info">
-                                <a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a>
+                                ${courseLink(c)}
                                 <div class="meta">${esc(c.channelTitle || 'Unknown channel')} &middot; ${Number(c.viewCount || 0).toLocaleString()} views${c.likeCount !== undefined ? ` &middot; ${Number(c.likeCount).toLocaleString()} likes` : ''}</div>
                                 <div class="meta"><strong>Time to complete: ${hrs(c.durationHours)}</strong></div>
                             </div>
@@ -474,7 +479,7 @@
                     <div class="card-title-lg" style="font-size:0.9rem;">Target deadline</div>
                     <form class="inline-form section-gap" data-action="deadline-form" data-goal="${esc(goal.id)}">
                         <div class="field">
-                            <input type="date" class="deadline-input" value="${goal.targetDeadline || ''}" />
+                            <input type="date" class="deadline-input" value="${esc(goal.targetDeadline || '')}" />
                         </div>
                         <div class="field" style="flex:0;">
                             <button type="submit" class="btn-primary">Save</button>
