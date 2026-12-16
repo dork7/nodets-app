@@ -102,5 +102,5 @@ All API responses use the `ServiceResponse` shape: `{ success, message, response
 - Path alias `@/` → `src/`.
 - Formatting: Prettier + ESLint (`simple-import-sort`). Run `yarn format` and `yarn lint:fix` on touched files.
 - Files in `src/` are formatted with single-space indent per Prettier config (`.prettierrc`); run `yarn prettier --config .prettierrc --write <file>` after editing `.ts` files to avoid lint noise.
-- `chatAI.ejs` script is inline with `nonce="abc123"`; validate it with `node --check` after extraction.
+- `chatAI.ejs` script is inline with `nonce="<%= nonce %>"`; validate it with `node --check` after extraction.
 - Commit style: Conventional Commits (see `commitlint.config.ts`).
