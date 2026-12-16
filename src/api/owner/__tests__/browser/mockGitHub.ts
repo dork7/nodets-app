@@ -53,7 +53,9 @@ export class MockGitHub {
    // Like GitHub, only ask the first time.
    if (this.authorized) return this.sendBack(url, res);
    res.writeHead(200, { 'Content-Type': 'text/html' });
-   return res.end(`<h1>Mock GitHub</h1><a id="authorize" href="/mock/approve${url.search.replace(/&/g, '&amp;')}">Authorize</a>`);
+   return res.end(
+    `<h1>Mock GitHub</h1><a id="authorize" href="/mock/approve${url.search.replace(/&/g, '&amp;')}">Authorize</a>`
+   );
   }
   if (url.pathname === '/mock/approve') {
    this.authorized = true;
@@ -89,7 +91,9 @@ export class MockGitHub {
    case 'alpha/issues':
    case 'beta/issues':
    case 'broken/issues':
-    return json([{ number: 1, node_id: 'I1', title: `${path} one`, state: 'open', html_url: 'https://github.com/x', labels: [] }]);
+    return json([
+     { number: 1, node_id: 'I1', title: `${path} one`, state: 'open', html_url: 'https://github.com/x', labels: [] },
+    ]);
    case 'alpha/pulls':
    case 'beta/pulls':
    case 'broken/pulls':

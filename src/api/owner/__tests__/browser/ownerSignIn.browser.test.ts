@@ -117,7 +117,9 @@ beforeAll(async () => {
  browser = await chromium.launch({
   // Use an installed browser with CHROME_PATH, or run `npx playwright-core install chromium`.
   executablePath: process.env.CHROME_PATH || undefined,
-  args: [`--host-resolver-rules=MAP github.com 127.0.0.1:${githubPort},MAP dashboard.example 127.0.0.1:${dashboardPort}`],
+  args: [
+   `--host-resolver-rules=MAP github.com 127.0.0.1:${githubPort},MAP dashboard.example 127.0.0.1:${dashboardPort}`,
+  ],
  });
 });
 
