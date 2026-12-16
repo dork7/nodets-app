@@ -1,5 +1,7 @@
 import YAML from 'yaml';
 
+import { env } from '@/common/utils/envConfig';
+
 export class GitHubError extends Error {
  constructor(
   public status: number,
@@ -24,27 +26,43 @@ export async function github<T>(token: string, path: string, init: RequestInit =
  return response.json() as Promise<T>;
 }
 
-export async function repositories(
- token: string
-): Promise<Array<{ name: string; full_name: string; private: boolean; default_branch: string }>> {
- const installations = await github<{ installations: Array<{ id: number; account: { login: string; id: number } }> }>(
+/** Reads every page of a list endpoint that returns `{ [key]: items }`. */
+async function allPages<T>(token: string, path: string, key: string): Promise<T[]> {
+ const items: T[] = [];
+ for (let page = 1; ; page++) {
+  const batch = (await github<Record<string, T[]>>(token, `${path}?per_page=100&page=${page}`))[key];
+  items.push(...batch);
+  if (batch.length < 100) return items;
+ }
+}
+
+/** Ends this one token. The owner's authorization of the app itself is left alone. */
+export async function revokeToken(token: string): Promise<void> {
+ const basic = Buffer.from(`${env.GITHUB_APP_CLIENT_ID}:${env.GITHUB_APP_CLIENT_SECRET}`).toString('base64');
+ await github<void>(token, `/applications/${encodeURIComponent(env.GITHUB_APP_CLIENT_ID)}/token`, {
+  method: 'DELETE',
+  headers: { Authorization: `Basic ${basic}`, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ access_token: token }),
+ });
+}
+
+type Repository = { name: string; full_name: string; private: boolean; default_branch: string };
+
+export async function repositories(token: string): Promise<Repository[]> {
+ const installations = await allPages<{ id: number; account: { login: string; id: number } }>(
   token,
-  '/user/installations?per_page=100'
+  '/user/installations',
+  'installations'
  );
- const own = installations.installations.filter(
+ const own = installations.filter(
   (installation) => installation.account.id === 54894721 && installation.account.login.toLowerCase() === 'dork7'
  );
  const pages = await Promise.all(
   own.map((installation) =>
-   github<{ repositories: Array<{ name: string; full_name: string; private: boolean; default_branch: string }> }>(
-    token,
-    `/user/installations/${installation.id}/repositories?per_page=100`
-   )
+   allPages<Repository>(token, `/user/installations/${installation.id}/repositories`, 'repositories')
   )
  );
- return pages
-  .flatMap((page) => page.repositories)
-  .filter((repo) => repo.full_name.toLowerCase() === `dork7/${repo.name.toLowerCase()}`);
+ return pages.flat().filter((repo) => repo.full_name.toLowerCase() === `dork7/${repo.name.toLowerCase()}`);
 }
 
 export async function checkedRepo(
@@ -66,6 +84,7 @@ export type WorkflowInput = {
  options: string[];
 };
 export type Workflow = { id: number; name: string; path: string; inputs: WorkflowInput[] };
+export type SkippedWorkflow = { name: string; reason: string };
 
 export function declaredInputs(source: string): WorkflowInput[] | null {
  const doc = YAML.parse(source) as Record<string, unknown>;
@@ -89,26 +108,45 @@ export function declaredInputs(source: string): WorkflowInput[] | null {
  });
 }
 
-export async function workflows(token: string, repo: string, ref: string): Promise<Workflow[]> {
- const listing = await github<{ workflows: Array<{ id: number; name: string; path: string; state: string }> }>(
+export async function workflows(
+ token: string,
+ repo: string,
+ ref: string
+): Promise<{ workflows: Workflow[]; skipped: SkippedWorkflow[] }> {
+ const listing = await allPages<{ id: number; name: string; path: string; state: string }>(
   token,
-  `/repos/dork7/${encodeURIComponent(repo)}/actions/workflows?per_page=100`
+  `/repos/dork7/${encodeURIComponent(repo)}/actions/workflows`,
+  'workflows'
  );
- const active = listing.workflows.filter(
+ const active = listing.filter(
   (workflow) => workflow.state === 'active' && /^\.github\/workflows\/[^/]+\.ya?ml$/.test(workflow.path)
  );
+ const skipped: SkippedWorkflow[] = [];
  const result = await Promise.all(
-  active.map(async (workflow) => {
-   const file = await github<{ content: string; encoding: string }>(
-    token,
-    `/repos/dork7/${encodeURIComponent(repo)}/contents/${workflow.path}?ref=${encodeURIComponent(ref)}`
-   );
-   if (file.encoding !== 'base64') return null;
-   const inputs = declaredInputs(Buffer.from(file.content, 'base64').toString('utf8'));
-   return inputs ? { id: workflow.id, name: workflow.name, path: workflow.path, inputs } : null;
+  active.map(async ({ id, name, path }) => {
+   let file: { content: string; encoding: string };
+   try {
+    file = await github(
+     token,
+     `/repos/dork7/${encodeURIComponent(repo)}/contents/${path}?ref=${encodeURIComponent(ref)}`
+    );
+   } catch (error) {
+    // GitHub lists workflows from every branch, so a file can be absent at this ref.
+    if (!(error instanceof GitHubError) || error.status !== 404) throw error;
+    skipped.push({ name, reason: 'not at this branch or tag' });
+    return null;
+   }
+   try {
+    if (file.encoding !== 'base64') throw new Error('Unsupported encoding');
+    const inputs = declaredInputs(Buffer.from(file.content, 'base64').toString('utf8'));
+    return inputs ? { id, name, path, inputs } : null;
+   } catch {
+    skipped.push({ name, reason: 'file could not be read' });
+    return null;
+   }
   })
  );
- return result.filter((workflow): workflow is Workflow => workflow !== null);
+ return { workflows: result.filter((workflow): workflow is Workflow => workflow !== null), skipped };
 }
 
 export function validateInputs(declared: WorkflowInput[], submitted: unknown): Record<string, string> {
@@ -123,6 +161,9 @@ export function validateInputs(declared: WorkflowInput[], submitted: unknown): R
   const value = values[input.name] ?? input.default;
   if (typeof value !== 'string' || value.length > 10000 || (input.required && !value))
    throw new GitHubError(400, `Invalid input: ${input.name}`);
+  // An optional input with no default can be left out. String stays '' because that is its value.
+  const typed = ['choice', 'boolean', 'number', 'environment'].includes(input.type);
+  if (typed && !value && !input.required && !input.default) continue;
   if (input.type === 'choice' && !input.options.includes(value))
    throw new GitHubError(400, `Invalid choice: ${input.name}`);
   if (input.type === 'boolean' && value !== 'true' && value !== 'false')

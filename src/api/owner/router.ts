@@ -6,9 +6,9 @@ import { env } from '@/common/utils/envConfig';
 import { logger } from '@/server';
 
 import {
- clearSession,
  clearState,
  configured,
+ endSession,
  OWNER_ID,
  ownerCsrf,
  ownerToken,
@@ -19,7 +19,7 @@ import {
  setState,
  stateFromRequest,
 } from './auth';
-import { checkedRepo, github, GitHubError, validateInputs, workflows } from './github';
+import { checkedRepo, github, GitHubError, repositories, revokeToken, validateInputs, workflows } from './github';
 
 export const ownerRouter = express.Router();
 const repoName = z.string().regex(/^[A-Za-z0-9._-]{1,100}$/);
@@ -116,6 +116,11 @@ ownerRouter.get(
  })
 );
 
+ownerRouter.get('/signed-out', (req, res) => {
+ res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");
+ res.render('ownerSignedOut.ejs', { revokeFailed: req.query.github === 'active' });
+});
+
 ownerRouter.get('/', (req, res) => {
  if (!configured()) {
   res.status(503).send('Owner dashboard is not configured');
@@ -125,23 +130,35 @@ ownerRouter.get('/', (req, res) => {
   res.redirect('/owner/login');
   return;
  }
+ const nonce = randomBytes(18).toString('base64url');
  res.setHeader(
   'Content-Security-Policy',
-  "default-src 'none'; script-src 'self' 'nonce-abc123'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+  `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`
  );
- res.render('owner.ejs');
+ res.render('owner.ejs', { nonce });
 });
 
 ownerRouter.use('/api', requireOwner);
 ownerRouter.get('/api/session', (_req, res) => res.json({ csrf: ownerCsrf(res) }));
-ownerRouter.post('/api/logout', requireMutation, (_req, res) => {
- clearSession(res);
- res.json({ success: true });
-});
+ownerRouter.post(
+ '/api/logout',
+ requireMutation,
+ run(async (_req, res) => {
+  // End the session first, so a GitHub failure cannot keep it alive.
+  endSession(res);
+  let githubRevoked = true;
+  try {
+   await revokeToken(ownerToken(res));
+  } catch (error) {
+   githubRevoked = false;
+   logger.warn(error, 'GitHub token was not revoked at sign-out');
+  }
+  res.json({ success: true, githubRevoked });
+ })
+);
 ownerRouter.get(
  '/api/repos',
  run(async (_req, res) => {
-  const { repositories } = await import('./github');
   res.json({ repositories: await repositories(ownerToken(res)) });
  })
 );
@@ -167,14 +184,16 @@ ownerRouter.get(
   // Projects are optional for installations without Projects read access.
   const projects: Record<string, Array<{ project: string; status: string }>> = {};
   const ids = tickets.map((ticket) => ticket.node_id).filter((id): id is string => typeof id === 'string');
-  if (ids.length) {
+  let projectStatusComplete = true;
+  // GitHub rejects a nodes() query for more than 100 ids.
+  for (let start = 0; start < ids.length; start += 100) {
    try {
     const response = await fetch('https://api.github.com/graphql', {
      method: 'POST',
      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
      body: JSON.stringify({
       query: `query($ids:[ID!]!){nodes(ids:$ids){... on Issue{id projectItems(first:20){nodes{project{title} fieldValues(first:20){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2FieldCommon{name}}}}}}}} ... on PullRequest{id projectItems(first:20){nodes{project{title} fieldValues(first:20){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2FieldCommon{name}}}}}}}}}}`,
-      variables: { ids },
+      variables: { ids: ids.slice(start, start + 100) },
      }),
     });
     const data = (await response.json()) as {
@@ -191,19 +210,22 @@ ownerRouter.get(
      };
      errors?: unknown[];
     };
-    if (response.ok && !data.errors)
-     for (const node of data.data?.nodes || []) {
-      if (!node) continue;
-      projects[node.id] = (node.projectItems?.nodes || []).map((item) => ({
-       project: item.project?.title || '',
-       status: item.fieldValues?.nodes.find((field) => field.field?.name === 'Status')?.name || '',
-      }));
-     }
+    if (!response.ok || data.errors) projectStatusComplete = false;
+    // Errors can cover only some tickets, so keep whatever did come back.
+    for (const node of data.data?.nodes || []) {
+     if (!node) continue;
+     projects[node.id] = (node.projectItems?.nodes || []).map((item) => ({
+      project: item.project?.title || '',
+      status: item.fieldValues?.nodes.find((field) => field.field?.name === 'Status')?.name || '',
+     }));
+    }
    } catch (error) {
+    projectStatusComplete = false;
     logger.warn(error, 'Project status unavailable');
    }
   }
   res.json({
+   projectStatusComplete,
    tickets: tickets.map((ticket) => ({
     number: ticket.number,
     node_id: ticket.node_id,
@@ -243,7 +265,7 @@ ownerRouter.get(
  run(async (req, res) => {
   const repo = await checkedRepo(ownerToken(res), repoName.parse(req.params.repo));
   const ref = refName.parse(req.query.ref || repo.default_branch);
-  res.json({ workflows: await workflows(ownerToken(res), repo.name, ref), ref });
+  res.json({ ...(await workflows(ownerToken(res), repo.name, ref)), ref });
  })
 );
 ownerRouter.post(
@@ -253,7 +275,7 @@ ownerRouter.post(
   const repo = await checkedRepo(ownerToken(res), repoName.parse(req.params.repo));
   const id = z.coerce.number().int().positive().parse(req.params.id);
   const { ref, inputs } = dispatch.parse(req.body);
-  const workflow = (await workflows(ownerToken(res), repo.name, ref)).find((item) => item.id === id);
+  const workflow = (await workflows(ownerToken(res), repo.name, ref)).workflows.find((item) => item.id === id);
   if (!workflow) throw new GitHubError(404, 'Dispatchable workflow not found at this ref');
   const validated = validateInputs(workflow.inputs, inputs);
   const result = await github<{ workflow_run_id: number; html_url: string }>(

@@ -8,6 +8,10 @@ const COOKIE = '__Host-owner_session';
 const STATE_COOKIE = '__Host-owner_oauth';
 const HOUR = 60 * 60 * 1000;
 
+// Signed-out sessions, by CSRF value (unique per session), until they would have expired.
+// Memory is enough: after a restart the GitHub token inside the cookie is still revoked.
+const ended = new Map<string, number>();
+
 type Session = { userId: number; token: string; csrf: string; expires: number };
 
 export function configured(): boolean {
@@ -64,7 +68,8 @@ export function sessionFromRequest(req: Request): Session | null {
  return session?.userId === OWNER_ID &&
   typeof session.token === 'string' &&
   typeof session.csrf === 'string' &&
-  session.expires > Date.now()
+  session.expires > Date.now() &&
+  !ended.has(session.csrf)
   ? session
   : null;
 }
@@ -87,12 +92,17 @@ export function setSession(res: Response, token: string): void {
  res.cookie(
   COOKIE,
   seal({ userId: OWNER_ID, token, csrf: randomBytes(32).toString('base64url'), expires: Date.now() + HOUR }),
-  { httpOnly: true, secure: true, sameSite: 'strict', path: '/', maxAge: HOUR }
+  // Lax, not Strict: sign-in returns from github.com, and browsers withhold Strict
+  // cookies on that navigation. Writes are covered by requireMutation.
+  { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: HOUR }
  );
 }
 
-export function clearSession(res: Response): void {
- res.clearCookie(COOKIE, { secure: true, sameSite: 'strict', path: '/' });
+export function endSession(res: Response): void {
+ const session = res.locals.ownerSession as Session;
+ for (const [csrf, expires] of ended) if (expires <= Date.now()) ended.delete(csrf);
+ ended.set(session.csrf, session.expires);
+ res.clearCookie(COOKIE, { httpOnly: true, secure: true, sameSite: 'lax', path: '/' });
 }
 
 export function requireOwner(req: Request, res: Response, next: NextFunction): void {
