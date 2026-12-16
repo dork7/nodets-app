@@ -12,6 +12,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm test` — `vitest run` (all tests, single pass).
 - `npm run test:dev` — `vitest dev` (watch mode).
 - `npm run test:cover` — `vitest run --coverage`.
+- `npm run test:browser` — builds, then runs `*.browser.test.ts` (owner sign-in) in Chromium against a mock GitHub. See `docs/owner-dashboard.md`.
 - Single test file: `npx vitest run path/to/file.test.ts`. Single test by name: `npx vitest run -t "test name"`.
 - Commits must follow Conventional Commits (`commitlint.config.ts`, enforced by a `commit-msg` Husky hook); `pre-commit`/`pre-push` hooks also run.
 - Path alias `@/*` → `src/*` (declared in `tsconfig.json` and mirrored for tests via `vite-tsconfig-paths` in `vite.config.mts`) — always import with `@/...`, not relative `../../` chains.

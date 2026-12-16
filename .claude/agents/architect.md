@@ -109,7 +109,7 @@ End with an ordered list of files to add/modify (each with the specific change),
 ### Frontend Patterns
 
 - Server-rendered EJS pages in `src/public/`, one self-contained file per page, no build step or framework
-- Inline `<style>` using `:root` theme variables; inline `<script nonce="abc123">` (CSP)
+- Inline `<style>` using `:root` theme variables; inline `<script nonce="<%= nonce %>">` (CSP)
 - Script organized as `CONFIG` (origin-derived URLs) → `elements` (DOM refs) → `state` → `utils` → feature sections
 - Real-time chat over WebSocket `/ws/chatAI`; everything else over `fetch` to `/v1/*` returning `ServiceResponse`
 

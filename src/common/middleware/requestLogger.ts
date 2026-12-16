@@ -6,6 +6,7 @@ import { LevelWithSilent } from 'pino';
 import { CustomAttributeKeys, Options, pinoHttp } from 'pino-http';
 
 import { env } from '@/common/utils/envConfig';
+import { redactRequest, redactResponse } from '@/common/utils/logRedaction';
 
 enum LogLevel {
  Fatal = 'fatal',
@@ -24,11 +25,11 @@ type PinoCustomProps = {
  responseBody: unknown;
 };
 
-const requestLogger = (options?: Options): RequestHandler[] => {
+export const requestLogger = (options?: Options): RequestHandler[] => {
  const pinoOptions: Options = {
   enabled: env.isProduction,
   customProps: customProps as unknown as Options['customProps'],
-  redact: [],
+  serializers: { request: redactRequest, response: redactResponse },
   genReqId,
   customLogLevel,
   customSuccessMessage,

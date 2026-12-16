@@ -3,6 +3,7 @@ import { StatusCodes } from 'http-status-codes';
 
 import { ResponseStatus, ServiceResponse } from '@/common/models/serviceResponse';
 import { handleServiceResponse } from '@/common/utils/httpHandlers';
+import { renderPage } from '@/common/utils/renderPage';
 import { AiCallLog, ModelMetricsSnapshot, monitorService } from '@/services/monitorService';
 
 interface PersistedModelStats {
@@ -16,21 +17,15 @@ interface PersistedModelStats {
 export const monitorRouter: Router = (() => {
  const router = express.Router();
 
- // The global helmet() CSP is `script-src 'self'`, which blocks this page's
- // inline bootstrap script and the Chart.js CDN. Relax it for the dashboard
- // HTML only (JSON API routes below keep the strict global policy).
+ // The global helmet() CSP is `script-src 'self'`, which blocks this page's inline
+ // script and the Chart.js CDN. Both carry the page's nonce instead.
  router.get('/dashboard', (_req: Request, res: Response) => {
-  res.setHeader(
-   'Content-Security-Policy',
-   [
-    "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data:",
-    "connect-src 'self'",
-   ].join('; ')
-  );
-  res.render('monitor');
+  renderPage(res, 'monitor', [
+   "default-src 'self'",
+   "style-src 'self' 'unsafe-inline'",
+   "img-src 'self' data:",
+   "connect-src 'self'",
+  ]);
  });
 
  router.get('/logs', async (_req: Request, res: Response) => {
@@ -73,10 +68,7 @@ export const monitorRouter: Router = (() => {
    );
   }
 
-  handleServiceResponse(
-   new ServiceResponse(ResponseStatus.Success, 'Stats retrieved', stats, StatusCodes.OK),
-   res
-  );
+  handleServiceResponse(new ServiceResponse(ResponseStatus.Success, 'Stats retrieved', stats, StatusCodes.OK), res);
  });
 
  return router;
