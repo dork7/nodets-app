@@ -108,5 +108,5 @@ const apiKey = env.OPENROUTER_API_KEY; // ✓ Good
 - **RAG**: Chroma (`/v1/rag`) and Qdrant (`/v1/llamaIndex`) pipelines must not be cross-wired; changes to `src/api/rag/extractText.ts` affect both — check both callers
 - **Bundling**: no runtime directory scans or `__dirname`-relative module lookups (tsup bundles to one file); handlers/providers are registered via static imports
 - **Optional infra**: Redis/MinIO/Kafka code must stay behind its `ENABLE_*` flag
-- **Frontend (EJS)**: inline scripts carry `nonce="abc123"`, no inline `on*=` handlers, colors from `:root` variables, URLs derived from `window.location.origin`
+- **Frontend (EJS)**: inline scripts carry `nonce="<%= nonce %>"`, no inline `on*=` handlers, colors from `:root` variables, URLs derived from `window.location.origin`
 - **Git hygiene**: no `localStorage/`, `ragStorage/`, `*.traineddata`, or `.env` in the diff; commit subjects are Conventional Commits with a lowercase subject

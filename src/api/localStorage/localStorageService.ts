@@ -39,8 +39,8 @@ const removeStored = async (doc: Pick<LocalFileDoc, 'folder' | 'name'>): Promise
  if (filePath) await fsPromises.rm(filePath, { force: true });
 };
 
-const statusFor = (ex: unknown): StatusCodes =>
- ex instanceof InvalidFolderError ? StatusCodes.BAD_REQUEST : StatusCodes.INTERNAL_SERVER_ERROR;
+const invalidFolder = (ex: InvalidFolderError): ServiceResponse<null> =>
+ new ServiceResponse(ResponseStatus.Failed, ex.message, null, StatusCodes.BAD_REQUEST);
 
 const buildFileUrl = (id: string): string => `/v1/localStorage/${id}`;
 
@@ -83,9 +83,10 @@ export const localStorageService = {
     StatusCodes.OK
    );
   } catch (ex) {
+   if (ex instanceof InvalidFolderError) return invalidFolder(ex);
    const errorMessage = `Failed to upload file to local storage: ${(ex as Error).message}`;
    logger.error(errorMessage);
-   return new ServiceResponse(ResponseStatus.Failed, errorMessage, null, statusFor(ex));
+   return new ServiceResponse(ResponseStatus.Failed, errorMessage, null, StatusCodes.INTERNAL_SERVER_ERROR);
   }
  },
 
@@ -123,9 +124,10 @@ export const localStorageService = {
     StatusCodes.OK
    );
   } catch (ex) {
+   if (ex instanceof InvalidFolderError) return invalidFolder(ex);
    const errorMessage = `Failed to upload files to local storage: ${(ex as Error).message}`;
    logger.error(errorMessage);
-   return new ServiceResponse(ResponseStatus.Failed, errorMessage, null, statusFor(ex));
+   return new ServiceResponse(ResponseStatus.Failed, errorMessage, null, StatusCodes.INTERNAL_SERVER_ERROR);
   }
  },
 
@@ -210,7 +212,7 @@ export const localStorageService = {
 
  // With `folder`, only files in that folder are removed (mirrors minio's
  // per-bucket delete-all); without it, every file is removed.
- deleteAllFiles: async (folder?: unknown): Promise<ServiceResponse<number>> => {
+ deleteAllFiles: async (folder?: unknown): Promise<ServiceResponse<number | null>> => {
   try {
    const target = parseFolder(folder);
    const filter = target ? { folder: target } : {};
@@ -228,9 +230,15 @@ export const localStorageService = {
     StatusCodes.OK
    );
   } catch (ex) {
+   if (ex instanceof InvalidFolderError) return invalidFolder(ex);
    const errorMessage = `Failed to delete all files from local storage: ${(ex as Error).message}`;
    logger.error(errorMessage);
-   return new ServiceResponse<number>(ResponseStatus.Failed, errorMessage, null as unknown as number, statusFor(ex));
+   return new ServiceResponse<number>(
+    ResponseStatus.Failed,
+    errorMessage,
+    null as unknown as number,
+    StatusCodes.INTERNAL_SERVER_ERROR
+   );
   }
  },
 };

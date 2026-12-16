@@ -88,7 +88,10 @@ describe('upload folders', () => {
   const remove = await request(app).delete('/all').query({ folder });
   for (const response of [single, many, remove]) {
    expect(response.status).toBe(400);
-   expect(response.body).toMatchObject({ success: false, message: expect.stringContaining('Invalid folder name') });
+   expect(response.body).toMatchObject({
+    success: false,
+    message: expect.stringMatching(/^Invalid folder name: use letters/),
+   });
   }
   expect(docs).toEqual([]);
   expect(readdirSync(temp)).toEqual(['storage']);

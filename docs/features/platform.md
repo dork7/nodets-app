@@ -93,14 +93,10 @@ Tests get defaults for some of these via `testOnly(...)`.
 
 ## Page CSP overrides
 
-| Page                          | CSP set by the route                                                                                                               |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `/chatAI`                     | `script-src 'self' 'nonce-abc123'` only. This replaces helmet's header entirely, so other directives fall back to browser defaults |
-| `/goals`                      | `default-src 'self'; script-src 'self' 'unsafe-inline'; …`                                                                         |
-| `/v1/monitor/dashboard`       | Allows inline scripts and `https://cdn.jsdelivr.net` (Chart.js)                                                                    |
-| `/v1/taskPlanner/dashboard`   | Allows inline scripts                                                                                                              |
-| `/owner`                      | `script-src` with a nonce generated per request, and no other scripts                                                              |
-| `/dashboard`, `/v1/nutrition` | helmet default (`script-src 'self'`)                                                                                               |
+| Page                                                                                | CSP set by the route                                                                                                                              |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/chatAI`, `/goals`, `/v1/monitor/dashboard`, `/v1/taskPlanner/dashboard`, `/owner` | Set by `renderPage()` (`src/common/utils/renderPage.ts`). Scripts run only with the nonce generated for that response, and the page is not cached |
+| `/dashboard`, `/v1/nutrition`                                                       | helmet default (`script-src 'self'`)                                                                                                              |
 
 ## Errors
 

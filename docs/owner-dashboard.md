@@ -28,7 +28,20 @@ Before merging the PR, open the service's **Environment** page, keep every exist
 - `OWNER_SESSION_SECRET`: at least 32 cryptographically random characters; for example, `openssl rand -hex 32`. Keep this stable across deployments; rotating it logs out existing sessions.
 - `OWNER_DASHBOARD_ORIGIN`: **`https://nodets-app.onrender.com`**, with no trailing slash or path. It must match the GitHub App callback host.
 
-Keep the service's existing application variables. For a new service, the required values in `src/common/utils/envConfig.ts` also include `NODE_ENV=production`, `ENV=production`, `HOST=0.0.0.0`, `BASE_URL` and `CORS_ORIGIN` set to the production origin, `API_VERSION=v1`, `CLIENT_ID`, `PRODUCTS_API`, `MONGO_URI`, `MONGO_URI_LOCAL`, `MONGO_URI_TESTS`, `MONGO_URI_TESTS_LOCAL`, `REDIS_HOST`, `REDIS_PORT`, `KAFKA_BROKER`, `SLACK_TOKEN`, `SLACK_CHANNEL`, and `OPENAI_API_KEY`; use the existing service's working values and `.env.template` as the guide. Render supplies `PORT` to web services. The owner dashboard's four variables are optional to boot the existing app, but login fails closed until all four are valid.
+Keep the service's existing application variables. For a new service, the required values in `src/common/utils/envConfig.ts` also include `NODE_ENV=production`, `ENV=production`, `HOST=0.0.0.0`, `BASE_URL` and `CORS_ORIGIN` set to the production origin, `COMMON_RATE_LIMIT_MAX_REQUESTS`, `COMMON_RATE_LIMIT_WINDOW_MS`, `API_VERSION=v1`, `CLIENT_ID`, `PRODUCTS_API`, `MONGO_URI`, `MONGO_URI_LOCAL`, `MONGO_URI_TESTS`, `MONGO_URI_TESTS_LOCAL`, `REDIS_HOST`, `REDIS_PORT`, `KAFKA_BROKER`, `SLACK_TOKEN`, `SLACK_CHANNEL`, and `OPENAI_API_KEY`; use the existing service's working values and `.env.template` as the guide. Render supplies `PORT` to web services.
+
+A new service also needs these settings. The app does not start without the first three:
+
+| Variable                               | Value                                                                                      |
+| -------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `COMMON_RATE_LIMIT_MAX_REQUESTS`       | Requests allowed per visitor in each window, for example `2000`                            |
+| `COMMON_RATE_LIMIT_WINDOW_MS`          | Despite its name, the window is 900 times this many milliseconds. `1000` gives 15 minutes  |
+| `MINIO_ENDPOINT`                       | MinIO host name without `http://`. Set it to `localhost` if the service does not use MinIO |
+| `MINIO_PORT`                           | MinIO port, usually `9000`                                                                 |
+| `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` | MinIO credentials. Only needed when the service uses MinIO                                 |
+| `MINIO_USE_SSL`, `MINIO_BUCKET`        | Optional. Default to plain HTTP and the `uploads` bucket                                   |
+
+The owner dashboard's four variables are optional to boot the existing app, but login fails closed until all four are valid.
 
 ## Deploy and check
 
