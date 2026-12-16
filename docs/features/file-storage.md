@@ -41,6 +41,8 @@ The `url` returned by each API is:
 - fs-util: `/v1/fs-util/<id>`
 - MinIO: `http://<MINIO_ENDPOINT>:<MINIO_PORT>/<bucket>/<name>`, a direct public-read URL
 
+`GET /:id` sends images, plain text, Markdown, CSV, JSON and PDF with their own type, so they open in the browser. SVG keeps its type for `<img>` but downloads when opened directly. Every other type, and everything from MinIO, is sent as an `application/octet-stream` download. The shared code is `src/common/utils/fileResponse.ts`; use it for any new route that serves stored files. The original type is still in the `/files` list.
+
 ## Configuration
 
 These are read raw from `process.env`, not validated:

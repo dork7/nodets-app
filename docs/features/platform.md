@@ -45,7 +45,7 @@ This is the foundation every feature runs on. It covers:
 1. `cors({ origin: CORS_ORIGIN, credentials: true })`
 2. `helmet()`, which applies a strict default CSP. Some pages override it (see below).
 3. `rateLimiter`: `COMMON_RATE_LIMIT_MAX_REQUESTS` per `15 × 60 × COMMON_RATE_LIMIT_WINDOW_MS` ms, keyed by IP.
-4. `requestLogger` (pino-http, enabled only when `NODE_ENV=production`)
+4. `requestLogger` (pino-http, enabled only when `NODE_ENV=production`). `src/common/utils/logRedaction.ts` removes credentials from what it logs.
 5. `express.json()` and `bodyParser.urlencoded`
 6. `proxyHandler`: flags requests to exactly `/v1/catalogue` for Kafka logging.
 7. `reqLoggerKafka`
@@ -99,6 +99,7 @@ Tests get defaults for some of these via `testOnly(...)`.
 | `/goals`                      | `default-src 'self'; script-src 'self' 'unsafe-inline'; …`                                                                         |
 | `/v1/monitor/dashboard`       | Allows inline scripts and `https://cdn.jsdelivr.net` (Chart.js)                                                                    |
 | `/v1/taskPlanner/dashboard`   | Allows inline scripts                                                                                                              |
+| `/owner`                      | `script-src` with a nonce generated per request, and no other scripts                                                              |
 | `/dashboard`, `/v1/nutrition` | helmet default (`script-src 'self'`)                                                                                               |
 
 ## Errors

@@ -109,7 +109,7 @@ export const fooService = {
 
 Pages are single self-contained EJS files: inline `<style>` + inline `<script nonce="abc123">`, no build step, no framework. They're served by routes in `src/server.ts` via `res.render(...)`.
 
-- **CSP:** inline scripts must carry `nonce="abc123"` (set in the `Content-Security-Policy` header in `server.ts`). No inline `onclick=` handlers — attach with `addEventListener`.
+- **CSP:** inline scripts must carry `nonce="abc123"` (set in the `Content-Security-Policy` header in `server.ts`). No inline `onclick=` handlers — attach with `addEventListener`. `/owner` is the exception: its nonce is generated per request, so use `<%= nonce %>` there.
 - **Theme:** use the CSS custom properties on `:root` (`--bg`, `--bg-raised`, `--fg`, `--fg-muted`, `--border`, `--accent`, `--success`/`--warn`/`--danger`/`--info`, `--radius`, `--font-mono`/`--font-sans`). Never hardcode colors. For design work, use the `design` skill.
 - **Script structure** (see `chatAI.ejs`):
   - `CONFIG` — all URLs derived from `window.location.origin` (and `ws:`/`wss:` from the protocol). Never hardcode `localhost`.
