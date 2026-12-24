@@ -3,7 +3,6 @@ import cors from 'cors';
 import express, { Express } from 'express';
 import helmet from 'helmet';
 import path from 'path';
-import { pino } from 'pino';
 
 import apis from '@/api';
 import { openAPIRouter } from '@/api-docs/openAPIRouter';
@@ -18,38 +17,13 @@ import { proxyHandler } from './common/middleware/proxy';
 import { reqLoggerKafka } from './common/middleware/reqLoggerKafka';
 import { readFileData } from './common/utils/fileUtils';
 import { getLocalAILLMs } from './common/utils/getLocalAILLMs';
-import { sendSlackNotification } from './common/utils/slack';
+import { logger } from './common/utils/logger';
 import { OPENROUTER_FREE_MODELS } from './config/openRouterModels';
 import { cacheConfig, cacheConfigHandler } from './config/cacheConfig';
 import { redisClient } from './config/redisStore';
 import { initMinio } from './services/minio';
 import connectMongoDB from './config/mongoose';
-const loggerOriginal = pino({ name: 'server start' });
 import { Settings } from './config/llamaConfig';
-
-const logger = new Proxy(loggerOriginal, {
-  get: (target, prop, receiver) => {
-    const originalValue = Reflect.get(target, prop, receiver);
-
-    // Only wrap functions (logging methods)
-    if (typeof originalValue === 'function') {
-      return function (...args) {
-        // --- Wrapper Logic for Logging Methods ---
-
-        if (prop === 'error' || prop === 'fatal') {
-          console.warn(`[Proxy-Alert] A critical ${prop} event is being logged.`);
-          sendSlackNotification(`${args[1]} || ${args[0].stack}`, 'ERROR');
-        }
-
-        // Call the original function on the target object
-        return originalValue.apply(target, args);
-      };
-    }
-
-    // Return all other properties (e.g., logger.level, logger.child, etc.) as they are
-    return originalValue;
-  },
-});
 
 const app: Express = express();
 

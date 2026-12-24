@@ -1,4 +1,4 @@
-import { TokenUsage } from './utils/usage/tokenUsage';
+import type { TokenUsage } from './utils/usage/tokenUsage';
 
 export interface ChatMessage {
  role: 'user' | 'assistant' | 'system';
