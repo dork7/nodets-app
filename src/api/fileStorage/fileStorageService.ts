@@ -115,12 +115,15 @@ export const fileStorageService = {
   }
  },
 
- getFile: async (id: string): Promise<{ stream: NodeJS.ReadableStream; contentType: string } | null> => {
+ getFile: async (
+  id: string
+ ): Promise<{ stream: NodeJS.ReadableStream; contentType: string; disposition?: string } | null> => {
   try {
-   const response = await axios.get(`${STORAGE_BASE_URL}/${id}`, { responseType: 'stream' });
+   const response = await axios.get(`${STORAGE_BASE_URL}/${encodeURIComponent(id)}`, { responseType: 'stream' });
    return {
     stream: response.data,
     contentType: (response.headers['content-type'] as string | undefined) ?? 'application/octet-stream',
+    disposition: (response.headers['content-disposition'] as string | undefined)?.replace(/^inline/, 'attachment'),
    };
   } catch (ex) {
    logger.error(`Failed to get file: ${(ex as Error).message}`);
@@ -130,7 +133,7 @@ export const fileStorageService = {
 
  deleteFile: async (id: string): Promise<ServiceResponse<boolean | null>> => {
   try {
-   const { data } = await axios.delete(`${STORAGE_BASE_URL}/${id}`);
+   const { data } = await axios.delete(`${STORAGE_BASE_URL}/${encodeURIComponent(id)}`);
    return new ServiceResponse<boolean>(
     ResponseStatus.Success,
     data.message ?? 'File deleted successfully',

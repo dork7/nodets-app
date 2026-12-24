@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>Signed out</title>
+ <style>
+  :root{--bg:#10151d;--fg:#f3f6fa;--fg-muted:#aebccd;--accent:#77b7ff;--warn:#f7d47a;--font-sans:system-ui,sans-serif}
+  body{background:var(--bg);color:var(--fg);font:16px var(--font-sans);margin:0 auto;padding:2rem;max-width:40rem}a{color:var(--accent)}p{color:var(--fg-muted)}.warn{color:var(--warn)}
+ </style>
+</head>
+<body>
+ <h1>You are signed out</h1>
+ <% if (revokeFailed) { %>
+ <p class="warn">GitHub did not confirm that this app's access was removed. You can remove it in your GitHub settings, under Applications.</p>
+ <% } %>
+ <p><a href="/owner/login">Sign in with GitHub</a></p>
+</body>
+</html>

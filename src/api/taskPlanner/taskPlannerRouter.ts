@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { createApiResponse } from '@/api-docs/openAPIResponseBuilders';
 import { handleServiceResponse, validateRequest } from '@/common/utils/httpHandlers';
+import { renderPage } from '@/common/utils/renderPage';
 
 import {
  AddTaskPlannerSchema,
@@ -22,20 +23,14 @@ export const taskPlannerRouter: Router = (() => {
  const router = express.Router();
 
  // The global helmet() CSP is `script-src 'self'`, which blocks this page's
- // inline bootstrap script. Relax it for the timeline HTML only (JSON API
- // routes below keep the strict global policy).
+ // inline script. The script carries the page's nonce instead.
  router.get('/dashboard', (_req: Request, res: Response) => {
-  res.setHeader(
-   'Content-Security-Policy',
-   [
-    "default-src 'self'",
-    "script-src 'self' 'unsafe-inline'",
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data:",
-    "connect-src 'self'",
-   ].join('; ')
-  );
-  res.render('taskPlanner');
+  renderPage(res, 'taskPlanner', [
+   "default-src 'self'",
+   "style-src 'self' 'unsafe-inline'",
+   "img-src 'self' data:",
+   "connect-src 'self'",
+  ]);
  });
 
  taskPlannerRegistry.registerPath({

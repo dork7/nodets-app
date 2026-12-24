@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import { createApiResponse } from '@/api-docs/openAPIResponseBuilders';
 import { ResponseStatus, ServiceResponse } from '@/common/models/serviceResponse';
+import { sendStoredFile } from '@/common/utils/fileResponse';
 import { handleServiceResponse } from '@/common/utils/httpHandlers';
 import { logger } from '@/server';
 
@@ -114,8 +115,8 @@ export const minioRouter: Router = (() => {
     return;
    }
 
-   res.setHeader('Content-Type', 'application/octet-stream');
-   stream.pipe(res);
+   // minioService.getFile is typed as a web stream but returns the client's Node stream.
+   sendStoredFile(res, stream as unknown as NodeJS.ReadableStream, {});
   } catch (error) {
    logger.error(`Error getting file: ${(error as Error).message}`);
    res.status(500).json({ error: 'Failed to get file' });

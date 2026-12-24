@@ -6,13 +6,13 @@ import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 
 import { LocalFileListItem, LocalFileReference } from '@/api/localStorage/localStorageModel';
+import { InvalidFolderError, parseFolder, resolveInStorage } from '@/api/localStorage/storagePath';
 import { ResponseStatus, ServiceResponse } from '@/common/models/serviceResponse';
 import { LocalFileDoc, LocalFileModel } from '@/models/localFile.model';
 import { logger } from '@/server';
 
 export type LocalStorageUploadResult = { id: string; url: string; name: string };
 
-const STORAGE_ROOT = path.join(process.cwd(), process.env.LOCAL_STORAGE_DIR || 'localStorage');
 const DEFAULT_FOLDER = process.env.LOCAL_STORAGE_FOLDER || 'uploads';
 
 const upload = multer({
@@ -22,11 +22,25 @@ const upload = multer({
  },
 });
 
-const ensureFolder = async (folder: string): Promise<string> => {
- const dir = path.join(STORAGE_ROOT, folder);
- await fsPromises.mkdir(dir, { recursive: true });
- return dir;
+/** Writes the bytes and returns the stored name. */
+const writeUpload = async (file: Express.Multer.File, id: string, folder: string): Promise<string> => {
+ const filename = `${id}-${path.basename(file.originalname)}`;
+ const filePath = resolveInStorage(folder, filename);
+ if (!filePath) throw new InvalidFolderError();
+ await fsPromises.mkdir(path.dirname(filePath), { recursive: true });
+ await fsPromises.writeFile(filePath, file.buffer);
+ return filename;
 };
+
+// A record from before folder names were checked may point outside the storage folder.
+// The record can still be deleted, but the file it names is left alone.
+const removeStored = async (doc: Pick<LocalFileDoc, 'folder' | 'name'>): Promise<void> => {
+ const filePath = resolveInStorage(doc.folder, doc.name);
+ if (filePath) await fsPromises.rm(filePath, { force: true });
+};
+
+const invalidFolder = (ex: InvalidFolderError): ServiceResponse<null> =>
+ new ServiceResponse(ResponseStatus.Failed, ex.message, null, StatusCodes.BAD_REQUEST);
 
 const buildFileUrl = (id: string): string => `/v1/localStorage/${id}`;
 
@@ -44,17 +58,14 @@ const toReference = (
 export const localStorageService = {
  uploadFile: async (
   file: Express.Multer.File,
-  folder?: string,
+  folder?: unknown,
   type?: string,
   metadata?: Record<string, unknown>
  ): Promise<ServiceResponse<LocalStorageUploadResult | null>> => {
   try {
-   const targetFolder = folder || DEFAULT_FOLDER;
-   const dir = await ensureFolder(targetFolder);
+   const targetFolder = parseFolder(folder) ?? DEFAULT_FOLDER;
    const id = uuidv4();
-   const filename = `${id}-${file.originalname}`;
-
-   await fsPromises.writeFile(path.join(dir, filename), file.buffer);
+   const filename = await writeUpload(file, id, targetFolder);
    await LocalFileModel.create({
     fileId: id,
     name: filename,
@@ -72,6 +83,7 @@ export const localStorageService = {
     StatusCodes.OK
    );
   } catch (ex) {
+   if (ex instanceof InvalidFolderError) return invalidFolder(ex);
    const errorMessage = `Failed to upload file to local storage: ${(ex as Error).message}`;
    logger.error(errorMessage);
    return new ServiceResponse(ResponseStatus.Failed, errorMessage, null, StatusCodes.INTERNAL_SERVER_ERROR);
@@ -80,20 +92,17 @@ export const localStorageService = {
 
  uploadMultipleFiles: async (
   files: Express.Multer.File[],
-  folder?: string,
+  folder?: unknown,
   type?: string,
   metadata?: Record<string, unknown>
  ): Promise<ServiceResponse<LocalStorageUploadResult[] | null>> => {
   try {
-   const targetFolder = folder || DEFAULT_FOLDER;
-   const dir = await ensureFolder(targetFolder);
+   const targetFolder = parseFolder(folder) ?? DEFAULT_FOLDER;
 
    const uploadResults = await Promise.all(
     files.map(async (file) => {
      const id = uuidv4();
-     const filename = `${id}-${file.originalname}`;
-
-     await fsPromises.writeFile(path.join(dir, filename), file.buffer);
+     const filename = await writeUpload(file, id, targetFolder);
      await LocalFileModel.create({
       fileId: id,
       name: filename,
@@ -115,6 +124,7 @@ export const localStorageService = {
     StatusCodes.OK
    );
   } catch (ex) {
+   if (ex instanceof InvalidFolderError) return invalidFolder(ex);
    const errorMessage = `Failed to upload files to local storage: ${(ex as Error).message}`;
    logger.error(errorMessage);
    return new ServiceResponse(ResponseStatus.Failed, errorMessage, null, StatusCodes.INTERNAL_SERVER_ERROR);
@@ -150,7 +160,10 @@ export const localStorageService = {
    return null;
   }
 
-  const filePath = path.join(STORAGE_ROOT, doc.folder, doc.name);
+  const filePath = resolveInStorage(doc.folder, doc.name);
+  if (!filePath) {
+   return null;
+  }
   try {
    await fsPromises.access(filePath);
   } catch {
@@ -167,7 +180,10 @@ export const localStorageService = {
    return null;
   }
 
-  const filePath = path.join(STORAGE_ROOT, doc.folder, doc.name);
+  const filePath = resolveInStorage(doc.folder, doc.name);
+  if (!filePath) {
+   return null;
+  }
   try {
    const buffer = await fsPromises.readFile(filePath);
    return { buffer, reference: toReference(doc) };
@@ -183,8 +199,7 @@ export const localStorageService = {
     return new ServiceResponse(ResponseStatus.Failed, 'File not found', null, StatusCodes.NOT_FOUND);
    }
 
-   const filePath = path.join(STORAGE_ROOT, doc.folder, doc.name);
-   await fsPromises.rm(filePath, { force: true });
+   await removeStored(doc);
    await LocalFileModel.deleteOne({ fileId: id });
 
    return new ServiceResponse<boolean>(ResponseStatus.Success, 'File deleted successfully', true, StatusCodes.OK);
@@ -197,15 +212,16 @@ export const localStorageService = {
 
  // With `folder`, only files in that folder are removed (mirrors minio's
  // per-bucket delete-all); without it, every file is removed.
- deleteAllFiles: async (folder?: string): Promise<ServiceResponse<number>> => {
+ deleteAllFiles: async (folder?: unknown): Promise<ServiceResponse<number | null>> => {
   try {
-   const filter = folder ? { folder } : {};
+   const target = parseFolder(folder);
+   const filter = target ? { folder: target } : {};
    const docs = await LocalFileModel.find(filter).lean();
 
-   await Promise.all(docs.map((doc) => fsPromises.rm(path.join(STORAGE_ROOT, doc.folder, doc.name), { force: true })));
+   await Promise.all(docs.map(removeStored));
    await LocalFileModel.deleteMany(filter);
 
-   logger.info(`Deleted ${docs.length} files from local storage${folder ? ` (folder: ${folder})` : ''}`);
+   logger.info(`Deleted ${docs.length} files from local storage${target ? ` (folder: ${target})` : ''}`);
 
    return new ServiceResponse<number>(
     ResponseStatus.Success,
@@ -214,6 +230,7 @@ export const localStorageService = {
     StatusCodes.OK
    );
   } catch (ex) {
+   if (ex instanceof InvalidFolderError) return invalidFolder(ex);
    const errorMessage = `Failed to delete all files from local storage: ${(ex as Error).message}`;
    logger.error(errorMessage);
    return new ServiceResponse<number>(

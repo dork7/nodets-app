@@ -35,11 +35,15 @@ The same shape exists on each base path: `/v1/localStorage`, `/v1/fs-util` and `
 | DELETE | `/:id`             | —                                                                                                                     | `true`                                                                                    |
 | DELETE | `/all`             | localStorage and fs-util: `?folder=`; MinIO: `?bucket=`                                                               | Number of files deleted                                                                   |
 
+`folder` for localStorage and fs-util uses letters, digits, `.`, `_` and `-`. Use `/` between nested folders, such as `team/2026`. Each part must not start with a dot, and the whole name can have up to 100 characters. An empty or missing `folder` means the default folder on upload, and every folder on `DELETE /all`. The final path is also checked, so files are only written, read and deleted inside the storage folder (`src/api/localStorage/storagePath.ts`). If an older record points outside it, reading returns 404, and deleting removes the record but not the file. Files in older folders with other names can still be read and deleted by id.
+
 The `url` returned by each API is:
 
 - localStorage: `/v1/localStorage/<id>`
 - fs-util: `/v1/fs-util/<id>`
 - MinIO: `http://<MINIO_ENDPOINT>:<MINIO_PORT>/<bucket>/<name>`, a direct public-read URL
+
+`GET /:id` sends images, plain text, Markdown, CSV, JSON and PDF with their own type, so they open in the browser. SVG keeps its type for `<img>` but downloads when opened directly. Every other type, and everything from MinIO, is sent as an `application/octet-stream` download. The shared code is `src/common/utils/fileResponse.ts`; use it for any new route that serves stored files. The original type is still in the `/files` list.
 
 ## Configuration
 
@@ -56,6 +60,7 @@ These are read raw from `process.env`, not validated:
 | Status                                                      | Message                                                                                                             | Cause / fix                                                                                                                                                                                                     |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 400                                                         | `No file provided` / `No files provided`                                                                            | Wrong multipart field (`file` or `files`), or empty                                                                                                                                                             |
+| 400                                                         | `Invalid folder name: …`                                                                                            | `folder` breaks the rules above, or is sent more than once                                                                                                                                                      |
 | **500**                                                     | `Internal Server Error`                                                                                             | File over `MAX_FILE_SIZE`, or more than 10 files. Multer errors aren't caught by these routers, so they reach the global handler as 500 instead of 413                                                          |
 | 500                                                         | `Failed to upload file to local storage: <fs/Mongo error>`                                                          | Disk not writable (`EACCES`), disk full, Mongo down                                                                                                                                                             |
 | 404                                                         | `{ "error": "File not found" }` (**not** a `ServiceResponse`)                                                       | `GET /:id` with an unknown id, or a DB record whose file is missing on disk                                                                                                                                     |
@@ -72,7 +77,6 @@ These are read raw from `process.env`, not validated:
 
 ## Known issues
 
-- **Path traversal** (`localStorageService.ts:52-57`). `folder` from the request body and the uploaded file's `originalname` are joined into the disk path without sanitising, so `../` can write outside `localStorage/`.
 - **No ownership.** `GET /files` lists every user's files, and any caller can delete any id.
 - **MinIO `DELETE /all` removes every Redis reference**, including references for other buckets, even when `?bucket=` is given.
 - **MinIO lookups list objects one by one.** `getFile` and `deleteFile` list objects by prefix, or the whole bucket for delete, instead of fetching by key.
