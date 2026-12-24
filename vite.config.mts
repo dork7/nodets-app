@@ -1,4 +1,3 @@
-import tsconfigPaths from 'vite-tsconfig-paths';
 import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -10,6 +9,7 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, '**/*.browser.test.ts'],
     globals: true,
     restoreMocks: true,
+    mockReset: true,
   },
-  plugins: [tsconfigPaths()],
+  resolve: { tsconfigPaths: true },
 });

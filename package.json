@@ -51,7 +51,7 @@
     "multer": "^2.4.0",
     "object-hash": "^3.0.0",
     "openai": "^6.6.0",
-    "opencode-tps-meter": "^0.3.1",
+    "opencode-tps-meter": "^0.5.1",
     "pdf-parse": "^2.4.5",
     "pino-http": "^10.0.0",
     "redis": "^4.6.14",
@@ -78,7 +78,7 @@
     "@types/swagger-ui-express": "^4.1.6",
     "@typescript-eslint/eslint-plugin": "^7.5.0",
     "@typescript-eslint/parser": "^7.5.0",
-    "@vitest/coverage-v8": "^1.4.0",
+    "@vitest/coverage-v8": "^4.1.12",
     "concurrently": "^9.1.2",
     "eslint": "^8.57.0",
     "eslint-config-prettier": "^9.1.0",
@@ -95,8 +95,7 @@
     "tsup": "^8.0.2",
     "tsx": "^4.7.2",
     "typescript": "^5.4.4",
-    "vite-tsconfig-paths": "^4.3.2",
-    "vitest": "^1.3.1"
+    "vitest": "^4.1.12"
   },
   "lint-staged": {
     "**/*": "npm run format",
@@ -104,5 +103,9 @@
   },
   "author": "Edwin Hernandez",
   "repository": "edwinhern/express-typescript-2024",
-  "license": "ISC"
+  "license": "ISC",
+  "overrides": {
+    "sharp": "^0.35.6",
+    "mongodb": "~6.22.0"
+  }
 }

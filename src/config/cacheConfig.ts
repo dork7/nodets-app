@@ -3,7 +3,7 @@ import hashObject from 'object-hash';
 
 import { CacheConfig } from '@/common/interfaces/caching';
 import { RequestProps } from '@/common/interfaces/common';
-import { logger } from '@/server';
+import { logger } from '@/common/utils/logger';
 
 export const cacheConfig = {
  createHash: (cacheConfig: CacheConfig[]) => {
