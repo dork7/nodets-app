@@ -30,8 +30,8 @@ import { extractText, UnsupportedFileTypeError } from '@/api/rag/extractText';
 const createWorkerMock = vi.mocked(createWorker);
 
 type FakeWorker = {
- recognize: ReturnType<typeof vi.fn<[Buffer], Promise<{ data: { text: string } }>>>;
- terminate: ReturnType<typeof vi.fn<[], Promise<undefined>>>;
+ recognize: ReturnType<typeof vi.fn<(image: Buffer) => Promise<{ data: { text: string } }>>>;
+ terminate: ReturnType<typeof vi.fn<() => Promise<undefined>>>;
 };
 
 /** Fake Tesseract worker: each recognize() call returns the next canned text. */

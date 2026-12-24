@@ -1,9 +1,9 @@
 import { WebClient } from '@slack/web-api';
 
 import { env } from '@/common/utils/envConfig';
-import { logger } from '@/server';
 
 import { slackBlocks } from '../data/slackBlocks';
+import { logger } from './logger';
 
 const options = {};
 const web = new WebClient(env.SLACK_TOKEN, options);
